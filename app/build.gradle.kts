@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Properties
@@ -8,6 +9,8 @@ plugins {
     alias(libs.plugins.jetbrains.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.parcelize)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 android {
@@ -34,8 +37,8 @@ android {
         applicationId = "ru.asmelnikov.liquidshopper"
         minSdk = 33
         targetSdk = 37
-        versionCode = 6
-        versionName = "2.4"
+        versionCode = 7
+        versionName = "3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -43,6 +46,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -62,17 +66,26 @@ android {
 
 androidComponents {
     onVariants(selector().all()) { variant ->
+        val buildType = variant.buildType.orEmpty()
+        val artifactName = "LiquidShopper-$buildType-" +
+                "v${android.defaultConfig.versionName}-" +
+                "vc${android.defaultConfig.versionCode}-" +
+                getDateTimeFormat()
+
         variant.outputs.forEach { output ->
             if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
-                val baseName = "LiquidShopper"
-                val buildType = variant.buildType.orEmpty()
-                val fileName = "${baseName}-${buildType}-" +
-                        "v${android.defaultConfig.versionName}-" +
-                        "vc${android.defaultConfig.versionCode}-" +
-                        "${getDateTimeFormat()}.apk"
-
-                output.outputFileName.set(fileName)
+                output.outputFileName.set("$artifactName.apk")
             }
+        }
+
+        if (buildType == "release") {
+            val renameBundle = tasks.register<RenameBundleTask>("rename${variant.name.replaceFirstChar { it.uppercaseChar() }}Bundle") {
+                description = "build name"
+            }
+            variant.artifacts.use(renameBundle)
+                .wiredWithFiles(RenameBundleTask::inputBundle, RenameBundleTask::outputBundle)
+                .withName("$artifactName.aab")
+                .toTransform(SingleArtifact.BUNDLE)
         }
     }
 }
@@ -97,6 +110,10 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.constraintlayout.compose)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
 
     // splash
     implementation(libs.core.splashscreen)
@@ -144,7 +161,6 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
@@ -153,4 +169,18 @@ dependencies {
 fun getDateTimeFormat(): String {
     val simpleDateFormat = SimpleDateFormat("ddMMyy")
     return simpleDateFormat.format(Date())
+}
+
+abstract class RenameBundleTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val inputBundle: RegularFileProperty
+
+    @get:OutputFile
+    abstract val outputBundle: RegularFileProperty
+
+    @TaskAction
+    fun renameBundle() {
+        inputBundle.get().asFile.copyTo(outputBundle.get().asFile, overwrite = true)
+    }
 }

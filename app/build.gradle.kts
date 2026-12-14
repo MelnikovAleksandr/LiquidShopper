@@ -37,8 +37,8 @@ android {
         applicationId = "ru.asmelnikov.liquidshopper"
         minSdk = 33
         targetSdk = 37
-        versionCode = 7
-        versionName = "3.0"
+        versionCode = 8
+        versionName = "3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
